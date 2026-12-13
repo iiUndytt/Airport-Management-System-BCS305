@@ -1,0 +1,42 @@
+@startuml
+left to right direction
+
+actor Passenger
+actor "Airport Staff" as Staff
+actor "Airport Administrator" as Admin
+
+rectangle "Airport Management System" {
+    usecase "Register / Continue as Passenger" as UC_Register
+    usecase "View Available Flights" as UC_Available
+    usecase "Book a Flight" as UC_Book
+    usecase "View Own Bookings" as UC_MyBookings
+    usecase "Check In for a Flight" as UC_CheckIn
+
+    usecase "Add and Manage Flights" as UC_Flights
+    usecase "Change Flight Status" as UC_Status
+    usecase "Manage Airport Gates" as UC_Gates
+    usecase "Manage Passenger Records" as UC_Passengers
+    usecase "Create a Booking for a Passenger" as UC_StaffBooking
+    usecase "View All Bookings" as UC_AllBookings
+    usecase "Check In Passengers" as UC_StaffCheckIn
+    usecase "Board Passengers" as UC_Board
+    usecase "Configure Check-in Settings" as UC_Settings
+}
+
+Passenger --> UC_Register
+Passenger --> UC_Available
+Passenger --> UC_Book
+Passenger --> UC_MyBookings
+Passenger --> UC_CheckIn
+
+Staff --> UC_Flights
+Staff --> UC_Status
+Staff --> UC_Gates
+Staff --> UC_Passengers
+Staff --> UC_StaffBooking
+Staff --> UC_AllBookings
+Staff --> UC_StaffCheckIn
+Staff --> UC_Board
+
+Admin --> UC_Settings
+@enduml

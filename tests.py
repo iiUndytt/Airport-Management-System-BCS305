@@ -104,5 +104,55 @@ class AirportTests(unittest.TestCase):
         self.assertTrue(b.checked_in)
 
 
+    def test_passenger_registration_stores_a_salted_password_hash(self):
+        passenger = self.bookings.register_passenger(
+            "New Passenger", "new@example.com", "SecurePass8"
+        )
+        self.assertIsNotNone(passenger.password_salt)
+        self.assertIsNotNone(passenger.password_hash)
+        self.assertNotEqual(passenger.password_hash, "SecurePass8")
+        self.assertEqual(len(passenger.password_salt), 32)
+
+    def test_passenger_can_sign_in_with_email_case_insensitively(self):
+        self.bookings.register_passenger("New Passenger", "new@example.com", "SecurePass8")
+        passenger = self.bookings.authenticate_passenger("NEW@EXAMPLE.COM", "SecurePass8")
+        self.assertEqual(passenger.name, "New Passenger")
+
+    def test_passenger_cannot_sign_in_with_wrong_password(self):
+        self.bookings.register_passenger("New Passenger", "new@example.com", "SecurePass8")
+        with self.assertRaises(AirportError):
+            self.bookings.authenticate_passenger("new@example.com", "WrongPass8")
+
+    def test_passenger_cannot_register_duplicate_email(self):
+        self.bookings.register_passenger("New Passenger", "new@example.com", "SecurePass8")
+        with self.assertRaises(AirportError):
+            self.bookings.register_passenger("Another Passenger", "NEW@example.com", "OtherPass8")
+
+    def test_registration_requires_a_minimum_password_length(self):
+        with self.assertRaises(AirportError):
+            self.bookings.register_passenger("New Passenger", "new@example.com", "short")
+
+    def test_passenger_booking_and_checkin_work_end_to_end(self):
+        passenger = self.bookings.register_passenger(
+            "New Passenger", "new@example.com", "SecurePass8"
+        )
+        booking = self.bookings.book(passenger.id, "EK1")
+        checked_in = self.bookings.check_in(booking.reference)
+        self.assertEqual(checked_in.reference, booking.reference)
+        self.assertTrue(checked_in.checked_in)
+        self.assertTrue(checked_in.seat)
+        self.assertEqual(checked_in.state(), "Checked in")
+
+    def test_administrator_can_change_checkin_cutoff(self):
+        AirportSettings().set_checkin_closes_minutes(30)
+        self.assertEqual(AirportSettings().checkin_closes_minutes, 30)
+
+    def test_administrator_cannot_set_an_invalid_checkin_cutoff(self):
+        with self.assertRaises(AirportError):
+            AirportSettings().set_checkin_closes_minutes(5)
+        with self.assertRaises(AirportError):
+            AirportSettings().set_checkin_closes_minutes("later")
+
+
 if __name__ == "__main__":
     unittest.main()

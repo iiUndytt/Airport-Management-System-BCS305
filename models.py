@@ -49,10 +49,13 @@ class Gate:
 
 
 class Passenger:
-    def __init__(self, passenger_id, name, email):
+    def __init__(self, passenger_id, name, email, password_salt=None, password_hash=None):
         self.id = passenger_id
         self.name = name
         self.email = email
+        # Passwords are never stored directly. The service stores a salted hash.
+        self.password_salt = password_salt
+        self.password_hash = password_hash
 
 
 class Booking:

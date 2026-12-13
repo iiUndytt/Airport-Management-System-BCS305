@@ -1,6 +1,9 @@
 # services.py - the actual airport logic
 
 from datetime import datetime, timedelta
+import hashlib
+import hmac
+import secrets
 
 from models import AirportError, Flight, Gate, Passenger, Booking, STATUSES
 
@@ -22,6 +25,16 @@ class AirportSettings:
     def reset(self):
         self.checkin_closes_minutes = 60   # check-in closes this long before departure
         self.seat_letters = "ABCDEF"       # seats in each row
+
+    def set_checkin_closes_minutes(self, minutes):
+        """Update the check-in cutoff, keeping it within a sensible range."""
+        try:
+            minutes = int(minutes)
+        except (TypeError, ValueError):
+            raise AirportError("Check-in cutoff must be a whole number of minutes")
+        if not 10 <= minutes <= 180:
+            raise AirportError("Check-in cutoff must be between 10 and 180 minutes")
+        self.checkin_closes_minutes = minutes
 
 
 class FlightService:
@@ -140,12 +153,56 @@ class BookingService:
 
     # ---- passengers ----
 
+    def find_passenger_by_email(self, email):
+        """Find a passenger by email without exposing their booking details."""
+        email = (email or "").strip().casefold()
+        if not email:
+            return None
+        return next(
+            (p for p in self.passengers.values()
+             if (p.email or "").strip().casefold() == email),
+            None
+        )
+
     def add_passenger(self, name, email=""):
-        if not name.strip():
+        if not name or not name.strip():
             raise AirportError("A passenger needs a name")
+        email = (email or "").strip()
+        if email and self.find_passenger_by_email(email):
+            raise AirportError("A passenger with this email already exists")
         passenger_id = f"P{len(self.passengers) + 1:03d}"
         passenger = Passenger(passenger_id, name.strip(), email)
         self.passengers[passenger_id] = passenger
+        return passenger
+
+    def register_passenger(self, name, email, password):
+        """Create a passenger account with a salted, one-way password hash."""
+        email = (email or "").strip().casefold()
+        if not email or "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+            raise AirportError("Enter a valid email address")
+        if not password or len(password) < 8:
+            raise AirportError("Password must contain at least 8 characters")
+        if self.find_passenger_by_email(email):
+            raise AirportError("A passenger with this email already exists")
+
+        passenger = self.add_passenger(name, email)
+        salt = secrets.token_bytes(16)
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+        passenger.password_salt = salt.hex()
+        passenger.password_hash = digest.hex()
+        return passenger
+
+    def authenticate_passenger(self, email, password):
+        """Return a passenger only when their email and password match."""
+        passenger = self.find_passenger_by_email(email)
+        if passenger is None or not passenger.password_salt or not passenger.password_hash:
+            raise AirportError("Email or password is incorrect")
+
+        salt = bytes.fromhex(passenger.password_salt)
+        digest = hashlib.pbkdf2_hmac("sha256", (password or "").encode("utf-8"),
+                                     salt, 200_000).hex()
+        if not hmac.compare_digest(digest, passenger.password_hash):
+            raise AirportError("Email or password is incorrect")
         return passenger
 
     def get_passenger(self, passenger_id):

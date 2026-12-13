@@ -893,7 +893,8 @@ class App(tk.Tk):
         fs.add_flight("EK203", "DXB", "LHR", start + timedelta(hours=9), 300)
         fs.add_flight("EK415", "DXB", "SYD", start + timedelta(hours=6), 350)
         fs.add_flight("EK507", "DXB", "SIN", start + timedelta(hours=11), 280)
-        people = [bs.add_passenger(n, f"{n.split()[0].lower()}@example.com")
+        # These are staff-created sample passenger records, not portal accounts.
+        people = [bs.add_passenger(n)
                   for n in ("Amina Khan", "Omar Saeed", "Layla Hassan", "Yusuf Ali", "Sara Noor")]
         for person in people[:3]:
             bs.book(person.id, "EK201")

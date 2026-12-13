@@ -13,7 +13,7 @@ from tkinter import font as tkfont
 from datetime import datetime, timedelta
 
 from models import AirportError, ALLOWED_CHANGES
-from services import FlightService, BookingService
+from services import FlightService, BookingService, AirportSettings
 
 # ---------- look and feel (airport wayfinding: deep ink blue + signage yellow) ----------
 
@@ -445,7 +445,7 @@ class PassengerPortalPage(Page):
         profile.pack_propagate(False)
         tk.Label(profile, text="Passenger details", bg=CARD, fg=INK,
                  font=app.fonts["h2"]).pack(anchor="w", padx=18, pady=(16, 3))
-        tk.Label(profile, text="Register or continue with an existing email.",
+        tk.Label(profile, text="New passengers register with their name, email and password. Returning passengers sign in with email and password.",
                  bg=CARD, fg=MUTED, font=app.fonts["small"], wraplength=260,
                  justify="left").pack(anchor="w", padx=18, pady=(0, 10))
 
@@ -459,7 +459,12 @@ class PassengerPortalPage(Page):
         self.email_entry = ttk.Entry(profile)
         self.email_entry.pack(fill="x", padx=18, ipady=3)
 
-        FlatButton(profile, "Continue / Register", self.register_passenger,
+        tk.Label(profile, text="Password (minimum 8 characters)", bg=CARD, fg=MUTED,
+                 font=app.fonts["small"]).pack(anchor="w", padx=18, pady=(10, 3))
+        self.password_entry = ttk.Entry(profile, show="*")
+        self.password_entry.pack(fill="x", padx=18, ipady=3)
+
+        FlatButton(profile, "Register / Sign in", self.register_passenger,
                    "primary", app.fonts["bold"]).pack(fill="x", padx=18, pady=(14, 8))
         self.profile_status = tk.Label(profile, text="No passenger selected yet.",
                                         bg=CARD, fg=MUTED, font=app.fonts["small"],
@@ -525,31 +530,27 @@ class PassengerPortalPage(Page):
     def register_passenger(self):
         name = self.name_entry.get().strip()
         email = self.email_entry.get().strip().casefold()
-        if not email or "@" not in email or "." not in email.split("@")[-1]:
-            self.app.toast("Enter a valid email address to continue.", error=True)
-            return
+        password = self.password_entry.get()
 
-        passenger = next(
-            (p for p in self.bs.passengers.values()
-             if (p.email or "").strip().casefold() == email),
-            None
-        )
-        if passenger is None:
-            if not name:
-                self.app.toast("Enter your full name to register.", error=True)
-                return
-            try:
-                passenger = self.bs.add_passenger(name, email)
-            except AirportError as error:
-                self.app.toast(str(error), error=True)
-                return
+        try:
+            existing = self.bs.find_passenger_by_email(email)
+            if existing:
+                passenger = self.bs.authenticate_passenger(email, password)
+                message = f"Signed in as {passenger.name}."
+            else:
+                passenger = self.bs.register_passenger(name, email, password)
+                message = f"Passenger account created for {passenger.name}."
+        except AirportError as error:
+            self.app.toast(str(error), error=True)
+            return
 
         self.current_passenger = passenger
         self.name_entry.delete(0, "end")
         self.name_entry.insert(0, passenger.name)
-        self.profile_status.config(text=f"Current passenger: {passenger.name} ({passenger.id})",
+        self.password_entry.delete(0, "end")
+        self.profile_status.config(text=f"Signed in: {passenger.name} ({passenger.id})",
                                    fg=OK)
-        self.app.done(f"Passenger profile ready for {passenger.name}.")
+        self.app.done(message)
 
     def choose_flight(self, _event=None):
         selected = self.tree.selection()
@@ -634,6 +635,70 @@ class PassengerPortalPage(Page):
                             booking.seat or "–", state),
                     tags=(state,) if state in ROW_TAGS else ()
                 )
+
+
+class AdministrationPage(Page):
+    title = "Administration"
+    subtitle = "Airport-wide operating settings and a quick system overview."
+
+    def __init__(self, parent, app):
+        super().__init__(parent, app)
+
+        settings_card = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        settings_card.pack(fill="x", pady=(0, 14))
+        tk.Label(settings_card, text="Operating settings", bg=CARD, fg=INK,
+                 font=app.fonts["h2"]).pack(anchor="w", padx=20, pady=(16, 4))
+        tk.Label(settings_card,
+                 text="Set how long before departure passenger check-in closes. The same setting is used by both staff and the Passenger Portal.",
+                 bg=CARD, fg=MUTED, font=app.fonts["small"], wraplength=720,
+                 justify="left").pack(anchor="w", padx=20, pady=(0, 14))
+
+        setting_row = tk.Frame(settings_card, bg=CARD)
+        setting_row.pack(fill="x", padx=20, pady=(0, 18))
+        tk.Label(setting_row, text="Check-in closes (minutes before departure)",
+                 bg=CARD, fg=TEXT, font=app.fonts["body"]).pack(side="left")
+        self.cutoff_entry = ttk.Entry(setting_row, width=8)
+        self.cutoff_entry.pack(side="left", padx=(12, 8), ipady=3)
+        FlatButton(setting_row, "Save setting", self.save_settings,
+                   "primary", app.fonts["bold"]).pack(side="left")
+
+        tk.Label(self, text="System overview", bg=PAPER, fg=INK,
+                 font=app.fonts["h2"]).pack(anchor="w", pady=(2, 10))
+        cards = tk.Frame(self, bg=PAPER)
+        cards.pack(fill="x")
+        self.stats = {}
+        for i, (key, label) in enumerate([
+            ("flights", "Flights"), ("passengers", "Registered passengers"),
+            ("bookings", "Bookings"),
+        ]):
+            card = StatCard(cards, label, app.fonts)
+            card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 12, 0))
+            cards.columnconfigure(i, weight=1, uniform="admin_stat")
+            self.stats[key] = card
+
+        tk.Label(self,
+                 text="Administrator workspace: changes here apply to the shared airport services.",
+                 bg=PAPER, fg=MUTED, font=app.fonts["small"]).pack(anchor="w", pady=(14, 0))
+
+    def save_settings(self):
+        try:
+            minutes = int(self.cutoff_entry.get().strip())
+            AirportSettings().set_checkin_closes_minutes(minutes)
+        except (ValueError, AirportError) as error:
+            self.app.toast(str(error) if isinstance(error, AirportError)
+                           else "Enter a whole number of minutes.", error=True)
+            return
+        self.app.done(f"Check-in now closes {minutes} minutes before departure.")
+
+    def refresh(self):
+        if not hasattr(self, "cutoff_entry"):
+            return
+        settings = AirportSettings()
+        self.cutoff_entry.delete(0, "end")
+        self.cutoff_entry.insert(0, str(settings.checkin_closes_minutes))
+        self.stats["flights"].set(len(self.fs.flights))
+        self.stats["passengers"].set(len(self.bs.passengers))
+        self.stats["bookings"].set(len(self.bs.bookings))
 
 
 class ActivityPage(Page):
@@ -726,7 +791,7 @@ class App(tk.Tk):
         tk.Label(names, text="Management System", bg=INK, fg="#8EA2BF", font=self.fonts["small"]).pack(anchor="w")
 
         self.nav = {}
-        for name in ("Flights", "Gates", "Passengers", "Bookings", "Passenger Portal", "Activity"):
+        for name in ("Flights", "Gates", "Passengers", "Bookings", "Passenger Portal", "Administration", "Activity"):
             row = tk.Frame(sidebar, bg=INK, cursor="hand2")
             row.pack(fill="x", pady=1)
             bar = tk.Frame(row, bg=INK, width=4)
@@ -758,7 +823,7 @@ class App(tk.Tk):
         holder.pack(fill="both", expand=True, padx=34)
 
         self.pages = {}
-        for page_class in (FlightsPage, GatesPage, PassengersPage, BookingsPage, PassengerPortalPage, ActivityPage):
+        for page_class in (FlightsPage, GatesPage, PassengersPage, BookingsPage, PassengerPortalPage, AdministrationPage, ActivityPage):
             page = page_class(holder, self)
             self.pages[page_class.title] = page
 

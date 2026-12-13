@@ -3,6 +3,7 @@ left to right direction
 
 actor Passenger
 actor "Airport Staff" as Staff
+actor "Airport Administrator" as Admin
 
 rectangle "Airport Management System" {
     usecase "Register / Continue as Passenger" as UC_Register
@@ -19,6 +20,7 @@ rectangle "Airport Management System" {
     usecase "View All Bookings" as UC_AllBookings
     usecase "Check In Passengers" as UC_StaffCheckIn
     usecase "Board Passengers" as UC_Board
+    usecase "Configure Check-in Settings" as UC_Settings
 }
 
 Passenger --> UC_Register
@@ -35,4 +37,6 @@ Staff --> UC_StaffBooking
 Staff --> UC_AllBookings
 Staff --> UC_StaffCheckIn
 Staff --> UC_Board
+
+Admin --> UC_Settings
 @enduml

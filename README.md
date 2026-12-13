@@ -11,7 +11,8 @@ System will be used to control flight, airport gates, passengers, bookings etc. 
 Create gates and attach them to flights.
 - Register passengers and manage passenger records.
 - Let passengers register or continue with an existing email in the Passenger Portal.
-- Let passengers view available flights, make their own bookings, view booking references and check in.
+- Let passengers register with a password, sign in, view available flights, make bookings, view booking references and check in.
+- Let an airport administrator configure the check-in closing time and view a system overview.
 - Make staff bookings for space on available-flying aircraft.
 - Deny bookings when full flight.
 - Check in passengers and assign seats.
@@ -58,9 +59,9 @@ Start the desktop GUI (recommended):
 python gui.py
 ```
 
-The GUI has separate staff pages and a **Passenger Portal** tab. Passengers can register or continue with an existing email, browse available flights, book a seat, view their bookings and check in.
+The GUI has separate staff pages, a **Passenger Portal**, and an **Administration** page. Passengers register with a name, email and password, then sign in with their email and password to browse available flights, book a seat, view their bookings and check in. Passwords are stored as salted hashes, not plain text. The administrator can change the check-in closing time used by the shared booking service and view a system overview.
 
-The passenger portal is a classroom prototype: profiles and bookings are stored in memory and reset when the app closes. Email lookup is a simple demo flow, not secure account authentication.
+This is still a classroom prototype: passenger profiles, password hashes, flights and bookings are held in memory and reset when the app closes. It does not include a production database, password recovery or deployment-level access control.
 
 Begin the console menu:
 

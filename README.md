@@ -23,13 +23,17 @@ Create gates and attach them to flights.
 
 The updated two-actor use case diagram is available in `diagrams/airport-use-case.puml`. It shows both passenger self-service actions and airport staff operations.
 
-## Project Structure
+## Code Structure
 
-- `models.py` – Contains the main classes: Flight, Gate, Passenger, and Booking.
-The flight management system, gate assignments, booking and check-in/boarding will be managed from a "services.py".
-- `main.py` – Main Menu and demonstration.
-- `gui.py` – Desktop GUI with staff pages and the Passenger Portal.
-- `tests.py` – Test file for testing the functionality of the system.
+The prototype uses a simple layered structure so the screens do not contain the airport's business rules:
+
+- `gui.py` – Tkinter presentation layer. It contains the staff pages, Passenger Portal and Administration workspace.
+- `main.py` – Optional console entry point and scripted demonstration.
+- `services.py` – Application logic for flights, gates, passengers, bookings, check-in and boarding. It also contains the shared airport settings.
+- `models.py` – Domain objects: Flight, Gate, Passenger and Booking.
+- `tests.py` – Automated tests for the service layer and complete booking workflows.
+
+Both the GUI and console use the same services, so the rules are not duplicated.
 
 ## Design Patterns
 

@@ -427,6 +427,215 @@ class BookingsPage(Page):
         self.fill(rows)
 
 
+class PassengerPortalPage(Page):
+    title = "Passenger Portal"
+    subtitle = "Find a flight, register your details and manage your own booking."
+
+    def __init__(self, parent, app):
+        super().__init__(parent, app)
+        self.current_passenger = None
+        self.flight_lookup = {}
+
+        top = tk.Frame(self, bg=PAPER)
+        top.pack(fill="both", expand=True, pady=(0, 12))
+
+        # Passenger details and booking actions
+        profile = tk.Frame(top, bg=CARD, highlightbackground=LINE, highlightthickness=1, width=310)
+        profile.pack(side="left", fill="y", padx=(0, 12))
+        profile.pack_propagate(False)
+        tk.Label(profile, text="Passenger details", bg=CARD, fg=INK,
+                 font=app.fonts["h2"]).pack(anchor="w", padx=18, pady=(16, 3))
+        tk.Label(profile, text="Register or continue with an existing email.",
+                 bg=CARD, fg=MUTED, font=app.fonts["small"], wraplength=260,
+                 justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+
+        tk.Label(profile, text="Full name", bg=CARD, fg=MUTED,
+                 font=app.fonts["small"]).pack(anchor="w", padx=18, pady=(8, 3))
+        self.name_entry = ttk.Entry(profile)
+        self.name_entry.pack(fill="x", padx=18, ipady=3)
+
+        tk.Label(profile, text="Email address", bg=CARD, fg=MUTED,
+                 font=app.fonts["small"]).pack(anchor="w", padx=18, pady=(10, 3))
+        self.email_entry = ttk.Entry(profile)
+        self.email_entry.pack(fill="x", padx=18, ipady=3)
+
+        FlatButton(profile, "Continue / Register", self.register_passenger,
+                   "primary", app.fonts["bold"]).pack(fill="x", padx=18, pady=(14, 8))
+        self.profile_status = tk.Label(profile, text="No passenger selected yet.",
+                                        bg=CARD, fg=MUTED, font=app.fonts["small"],
+                                        wraplength=260, justify="left")
+        self.profile_status.pack(anchor="w", padx=18, pady=(2, 8))
+
+        tk.Label(profile, text="Select a flight", bg=CARD, fg=MUTED,
+                 font=app.fonts["small"]).pack(anchor="w", padx=18, pady=(8, 3))
+        self.flight_choice = ttk.Combobox(profile, state="readonly")
+        self.flight_choice.pack(fill="x", padx=18, ipady=3)
+        FlatButton(profile, "Book selected flight", self.book_flight,
+                   "primary", app.fonts["bold"]).pack(fill="x", padx=18, pady=(12, 8))
+        tk.Label(profile, text="Prototype note: passenger profiles and bookings are kept in memory and reset when the app closes.",
+                 bg=CARD, fg=MUTED, font=app.fonts["small"], wraplength=260,
+                 justify="left").pack(anchor="w", padx=18, pady=(8, 16))
+
+        # Public list of flights that still have seats available
+        flights_card = tk.Frame(top, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        flights_card.pack(side="left", fill="both", expand=True)
+        tk.Label(flights_card, text="Available flights", bg=CARD, fg=INK,
+                 font=app.fonts["h2"]).pack(anchor="w", padx=16, pady=(14, 8))
+        self.tree = ttk.Treeview(flights_card,
+                                 columns=("number", "route", "departure", "seats", "status"),
+                                 show="headings", selectmode="browse", height=7)
+        for key, heading, width, anchor in [
+            ("number", "Flight", 76, "w"), ("route", "Route", 125, "w"),
+            ("departure", "Departure", 145, "w"), ("seats", "Seats left", 78, "center"),
+            ("status", "Status", 90, "w"),
+        ]:
+            self.tree.heading(key, text=heading, anchor=anchor)
+            self.tree.column(key, width=width, anchor=anchor, stretch=True)
+        scroll = ttk.Scrollbar(flights_card, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(12, 0), pady=(0, 12))
+        scroll.pack(side="right", fill="y", padx=(0, 10), pady=(0, 12))
+        self.tree.bind("<<TreeviewSelect>>", self.choose_flight)
+
+        # Bookings belonging to the passenger selected above
+        bookings_card = tk.Frame(self, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        bookings_card.pack(fill="both", expand=True)
+        booking_heading = tk.Frame(bookings_card, bg=CARD)
+        booking_heading.pack(fill="x", padx=16, pady=(10, 6))
+        tk.Label(booking_heading, text="My bookings", bg=CARD, fg=INK,
+                 font=app.fonts["h2"]).pack(side="left")
+        FlatButton(booking_heading, "Check in", self.check_in,
+                   "secondary", app.fonts["bold"]).pack(side="right")
+        self.booking_tree = ttk.Treeview(
+            bookings_card, columns=("ref", "flight", "route", "departure", "seat", "status"),
+            show="headings", selectmode="browse", height=4)
+        for key, heading, width, anchor in [
+            ("ref", "Reference", 100, "w"), ("flight", "Flight", 75, "w"),
+            ("route", "Route", 125, "w"), ("departure", "Departure", 145, "w"),
+            ("seat", "Seat", 65, "center"), ("status", "Status", 110, "w"),
+        ]:
+            self.booking_tree.heading(key, text=heading, anchor=anchor)
+            self.booking_tree.column(key, width=width, anchor=anchor, stretch=True)
+        booking_scroll = ttk.Scrollbar(bookings_card, orient="vertical",
+                                       command=self.booking_tree.yview)
+        self.booking_tree.configure(yscrollcommand=booking_scroll.set)
+        self.booking_tree.pack(side="left", fill="both", expand=True, padx=(12, 0), pady=(0, 10))
+        booking_scroll.pack(side="right", fill="y", padx=(0, 10), pady=(0, 10))
+
+    def register_passenger(self):
+        name = self.name_entry.get().strip()
+        email = self.email_entry.get().strip().casefold()
+        if not email or "@" not in email or "." not in email.split("@")[-1]:
+            self.app.toast("Enter a valid email address to continue.", error=True)
+            return
+
+        passenger = next(
+            (p for p in self.bs.passengers.values()
+             if (p.email or "").strip().casefold() == email),
+            None
+        )
+        if passenger is None:
+            if not name:
+                self.app.toast("Enter your full name to register.", error=True)
+                return
+            try:
+                passenger = self.bs.add_passenger(name, email)
+            except AirportError as error:
+                self.app.toast(str(error), error=True)
+                return
+
+        self.current_passenger = passenger
+        self.name_entry.delete(0, "end")
+        self.name_entry.insert(0, passenger.name)
+        self.profile_status.config(text=f"Current passenger: {passenger.name} ({passenger.id})",
+                                   fg=OK)
+        self.app.done(f"Passenger profile ready for {passenger.name}.")
+
+    def choose_flight(self, _event=None):
+        selected = self.tree.selection()
+        if not selected:
+            return
+        number = selected[0]
+        for display, flight_number in self.flight_lookup.items():
+            if flight_number == number:
+                self.flight_choice.set(display)
+                break
+
+    def book_flight(self):
+        if self.current_passenger is None:
+            self.app.toast("Register or continue with your email first.", error=True)
+            return
+        number = self.flight_lookup.get(self.flight_choice.get())
+        if not number:
+            self.app.toast("Select an available flight first.", error=True)
+            return
+        try:
+            booking = self.bs.book(self.current_passenger.id, number)
+        except AirportError as error:
+            self.app.toast(str(error), error=True)
+            return
+        self.app.done(f"Booking confirmed: {booking.reference} on {booking.flight.number}.")
+
+    def check_in(self):
+        selected = self.booking_tree.selection()
+        if not selected:
+            self.app.toast("Select one of your bookings first.", error=True)
+            return
+        reference = selected[0]
+        try:
+            booking = self.bs.check_in(reference)
+        except AirportError as error:
+            self.app.toast(str(error), error=True)
+            return
+        self.app.done(f"Checked in for {booking.flight.number}. Your seat is {booking.seat}.")
+
+    def refresh(self):
+        if not hasattr(self, "tree"):
+            return
+
+        previous = self.flight_choice.get()
+        self.flight_lookup = {}
+        flight_rows = []
+        for flight in self.fs.list_flights():
+            seats_left = self.bs.seats_left(flight)
+            if not flight.is_open() or seats_left < 1:
+                continue
+            display = (f"{flight.number}  |  {flight.origin} → {flight.destination}  "
+                       f"|  {seats_left} seats left")
+            self.flight_lookup[display] = flight.number
+            flight_rows.append((
+                flight.number,
+                (flight.number, f"{flight.origin} → {flight.destination}",
+                 f"{flight.departure:%d %b, %H:%M}", seats_left, flight.status),
+                flight.status
+            ))
+        self.fill(flight_rows)
+        choices = list(self.flight_lookup)
+        self.flight_choice.configure(values=choices)
+        if previous in choices:
+            self.flight_choice.set(previous)
+        elif choices:
+            self.flight_choice.set(choices[0])
+        else:
+            self.flight_choice.set("")
+
+        self.booking_tree.delete(*self.booking_tree.get_children())
+        if self.current_passenger is not None:
+            for booking in self.bs.bookings.values():
+                if booking.passenger is not self.current_passenger:
+                    continue
+                flight = booking.flight
+                state = booking.state()
+                self.booking_tree.insert(
+                    "", "end", iid=booking.reference,
+                    values=(booking.reference, flight.number,
+                            f"{flight.origin} → {flight.destination}",
+                            f"{flight.departure:%d %b, %H:%M}",
+                            booking.seat or "–", state),
+                    tags=(state,) if state in ROW_TAGS else ()
+                )
+
+
 class ActivityPage(Page):
     title = "Activity"
     subtitle = "A running log of everything that has happened, including departure board updates."
@@ -517,7 +726,7 @@ class App(tk.Tk):
         tk.Label(names, text="Management System", bg=INK, fg="#8EA2BF", font=self.fonts["small"]).pack(anchor="w")
 
         self.nav = {}
-        for name in ("Flights", "Gates", "Passengers", "Bookings", "Activity"):
+        for name in ("Flights", "Gates", "Passengers", "Bookings", "Passenger Portal", "Activity"):
             row = tk.Frame(sidebar, bg=INK, cursor="hand2")
             row.pack(fill="x", pady=1)
             bar = tk.Frame(row, bg=INK, width=4)
@@ -549,7 +758,7 @@ class App(tk.Tk):
         holder.pack(fill="both", expand=True, padx=34)
 
         self.pages = {}
-        for page_class in (FlightsPage, GatesPage, PassengersPage, BookingsPage, ActivityPage):
+        for page_class in (FlightsPage, GatesPage, PassengersPage, BookingsPage, PassengerPortalPage, ActivityPage):
             page = page_class(holder, self)
             self.pages[page_class.title] = page
 

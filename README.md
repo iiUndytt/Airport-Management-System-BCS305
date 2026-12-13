@@ -18,11 +18,16 @@ Create gates and attach them to flights.
 - Be attentive to all passengers when the boarding door is open.
 - Show the states of flights.
 
+## Use Case Diagram
+
+The updated two-actor use case diagram is available in `diagrams/airport-use-case.puml`. It shows both passenger self-service actions and airport staff operations.
+
 ## Project Structure
 
 - `models.py` – Contains the main classes: Flight, Gate, Passenger, and Booking.
 The flight management system, gate assignments, booking and check-in/boarding will be managed from a "services.py".
 - `main.py` – Main Menu and demonstration.
+- `gui.py` – Desktop GUI with staff pages and the Passenger Portal.
 - `tests.py` – Test file for testing the functionality of the system.
 
 ## Design Patterns

@@ -9,8 +9,10 @@ System will be used to control flight, airport gates, passengers, bookings etc. 
 - Add and view flights.
 - Change flight statuses.
 Create gates and attach them to flights.
-- Register passengers.
-- Make bookings for space on available-flying aircraft.
+- Register passengers and manage passenger records.
+- Let passengers register or continue with an existing email in the Passenger Portal.
+- Let passengers view available flights, make their own bookings, view booking references and check in.
+- Make staff bookings for space on available-flying aircraft.
 - Deny bookings when full flight.
 - Check in passengers and assign seats.
 - Be attentive to all passengers when the boarding door is open.
@@ -45,7 +47,17 @@ Ensure that Python 3.8+ is installed.
 
 From the project folder execute the following commands:
 
-Begin the interact menu:
+Start the desktop GUI (recommended):
+
+```bash
+python gui.py
+```
+
+The GUI has separate staff pages and a **Passenger Portal** tab. Passengers can register or continue with an existing email, browse available flights, book a seat, view their bookings and check in.
+
+The passenger portal is a classroom prototype: profiles and bookings are stored in memory and reset when the app closes. Email lookup is a simple demo flow, not secure account authentication.
+
+Begin the console menu:
 
 ```bash
 python main.py
